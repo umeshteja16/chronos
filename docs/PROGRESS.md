@@ -22,4 +22,10 @@ Implemented bounded bid and ask depth, snapshot replacement, and source sequence
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 21 integration tests passed in debug and release, including six reference book scenarios.
 
-Differential and property tests are next, followed by the cache-aware price ladder for `v0.2.0`.
+## Order book differential and property tests
+
+Generated streams compare the reference book with a vector model after each snapshot and update. They check both sides' depth, ordering, best quotes, price lookups and capacity handling. A separate property checks old updates, sequence gaps, missing sequences and recovery from a new snapshot.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 23 integration tests passed in debug and release. The two properties also passed 4,096 cases each with `PROPTEST_CASES=4096 PROPTEST_RNG_SEED=20261227 cargo test --locked -p chronos-book --test properties`.
+
+The cache-aware price ladder is next for `v0.2.0`.

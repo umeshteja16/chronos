@@ -6,6 +6,8 @@ The book crate provides a reference L2 order book and a cache-aware price ladder
 
 The queue crate provides a [bounded single-producer, single-consumer ring](docs/queue.md) for passing events and reusable batches between threads.
 
+The transport crate provides [batched UDP reception](docs/udp-transport.md) for canonical event frames on Linux.
+
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 
 ```bash

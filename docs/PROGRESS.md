@@ -46,4 +46,10 @@ Verified the bounded ring with four Loom models covering slot reuse, producer sh
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 34 tests passed in debug and release, including the Loom models and reusable-batch round trip.
 
-Batched UDP reception is next for `v0.4.0`.
+## Batched UDP reception
+
+Added a Linux UDP receiver using `recvmmsg`, reusable payload buffers and one canonical event frame per datagram. The [UDP contract](udp-transport.md) describes socket order, malformed and oversized packets, and receiver backpressure.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 37 tests passed in debug and release, including three UDP loopback tests covering batch limits, frame order, buffer reuse and per-datagram errors.
+
+Deterministic feed simulation and sequence tracking are next for `v0.4.0`.

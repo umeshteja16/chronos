@@ -12,3 +12,9 @@
 Each queue item can be a batch. For example, two rings can move preallocated vectors to the consumer and return cleared vectors to the producer for reuse. The pipeline owns the batch size limit and its retry policy.
 
 The producer writes a slot and publishes the write position with release ordering. The consumer acquires that position before taking a value, then releases the read position so the producer can acquire it before reusing the slot. An acquire of the producer's shutdown flag precedes the final write-position read so a consumer can identify a closed, drained queue. Positions wrap with machine-word arithmetic, and the power-of-two capacity lets each position map to a slot by masking. The read and write cursors are aligned to separate 64-byte regions.
+
+## Memory-ordering tests
+
+The queue's unit tests run the implementation with Loom atomics, reference counts and tracked slot access. The models cover slot reuse at capacity one, final publication during producer shutdown, pending-item cleanup during consumer shutdown and cursor wraparound. Integration tests run the standard-library implementation, including the reusable batch round trip.
+
+`bash scripts/check.sh` includes both suites. To run just the Loom models, use `cargo test --locked -p chronos-queue --lib`.

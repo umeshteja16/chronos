@@ -1,19 +1,16 @@
 //! A bounded ring buffer with one producer and one consumer.
 
-use std::{
-    collections::TryReserveError,
-    error::Error,
-    fmt,
-    sync::{
-        Arc,
-        atomic::{
-            AtomicBool, AtomicUsize,
-            Ordering::{Acquire, Relaxed, Release},
-        },
-    },
-};
+use std::{collections::TryReserveError, error::Error, fmt};
 
+use atomic::{
+    AtomicBool, AtomicUsize,
+    Ordering::{Acquire, Relaxed, Release},
+};
 use chronos_core::PipelineConfig;
+#[cfg(test)]
+use loom::sync::{Arc, atomic};
+#[cfg(not(test))]
+use std::sync::{Arc, atomic};
 
 mod slot;
 
@@ -170,8 +167,9 @@ struct Ring<T> {
 impl<T> Drop for Ring<T> {
     #[allow(unsafe_code)]
     fn drop(&mut self) {
-        let mut read = *self.read.position.get_mut();
-        let write = *self.write.position.get_mut();
+        // The final Arc drop synchronizes with the other endpoint's drop.
+        let mut read = self.read.position.load(Relaxed);
+        let write = self.write.position.load(Relaxed);
         while read != write {
             // SAFETY: Both endpoints are gone and the remaining range is initialized.
             unsafe { self.slots[read & self.mask].drop_pending() };
@@ -181,23 +179,4 @@ impl<T> Drop for Ring<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn counters_wrap_with_pending_values() {
-        let (mut producer, mut consumer) = channel(PipelineConfig::new(2, 1).unwrap()).unwrap();
-        producer.ring.write.position.store(usize::MAX, Relaxed);
-        producer.ring.read.position.store(usize::MAX, Relaxed);
-
-        producer.try_push(1).unwrap();
-        producer.try_push(2).unwrap();
-        assert_eq!(producer.try_push(3), Err(PushError::Full(3)));
-        assert_eq!(consumer.try_pop(), Ok(1));
-        producer.try_push(3).unwrap();
-        drop(producer);
-        assert_eq!(consumer.try_pop(), Ok(2));
-        assert_eq!(consumer.try_pop(), Ok(3));
-        assert_eq!(consumer.try_pop(), Err(PopError::Closed));
-    }
-}
+mod loom_tests;

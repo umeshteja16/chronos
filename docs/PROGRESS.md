@@ -40,4 +40,10 @@ Added a preallocated FIFO ring with backpressure, shutdown and ownership transfe
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 31 tests passed in debug and release, including queue capacity, counter wraparound, cross-thread transfer, shutdown, item cleanup and batch reuse.
 
-Loom memory-ordering verification is next for `v0.3.0`.
+## v0.3.0 concurrency and memory management
+
+Verified the bounded ring with four Loom models covering slot reuse, producer shutdown, consumer shutdown and counter wraparound. In temporary builds, the models caught relaxed cursor publication on either side and a consumer that checked for data before observing producer shutdown.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 34 tests passed in debug and release, including the Loom models and reusable-batch round trip.
+
+Batched UDP reception is next for `v0.4.0`.

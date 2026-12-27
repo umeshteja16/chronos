@@ -25,6 +25,7 @@ pub use index::{IndexedJournal, JournalQuery};
 
 const LOCK_FILE: &str = ".chronos.lock";
 const PENDING_SEGMENT: &str = ".chronos.pending";
+const RECORDS_PER_WRITE: usize = 128;
 pub type RecordingKey = (Timestamp, RecordingSequence);
 
 struct JournalLock(File);
@@ -120,15 +121,32 @@ impl JournalWriter {
     pub fn append(&mut self, event: &Event) -> io::Result<()> {
         self.check_usable()?;
         let key = event.header.recording_key();
-        if self.last_key.is_some_and(|last| key <= last) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "journal recording key must increase",
-            ));
-        }
+        check_order(self.last_key, key)?;
         let result = self.append_record(event);
         if result.is_ok() {
             self.last_key = Some(key);
+        } else {
+            self.poisoned = true;
+        }
+        result
+    }
+
+    /// Append events in recording order, grouping writes within each segment.
+    ///
+    /// Invalid ordering rejects the entire batch before writing. On I/O failure,
+    /// reopen the writer and inspect the recovered prefix before resuming.
+    /// Call [Self::sync] for a durable acknowledgment.
+    pub fn append_batch(&mut self, events: &[Event]) -> io::Result<()> {
+        self.check_usable()?;
+        let mut last = self.last_key;
+        for event in events {
+            let key = event.header.recording_key();
+            check_order(last, key)?;
+            last = Some(key);
+        }
+        let result = self.append_records(events);
+        if result.is_ok() {
+            self.last_key = last;
         } else {
             self.poisoned = true;
         }
@@ -156,6 +174,34 @@ impl JournalWriter {
     }
 
     fn append_record(&mut self, event: &Event) -> io::Result<()> {
+        let active = self.segment_for_append()?;
+        active.file.write_all(&event_record(event))?;
+        active.records += 1;
+        Ok(())
+    }
+
+    fn append_records(&mut self, mut events: &[Event]) -> io::Result<()> {
+        let limit = self.limit.get();
+        let mut buffer = [0; RECORDS_PER_WRITE * RECORD_LEN];
+        while !events.is_empty() {
+            let active = self.segment_for_append()?;
+            let count = events
+                .len()
+                .min(RECORDS_PER_WRITE)
+                .min(usize::try_from(limit - active.records).unwrap_or(usize::MAX));
+            let (chunk, remaining) = events.split_at(count);
+            let bytes = &mut buffer[..count * RECORD_LEN];
+            for (output, event) in bytes.as_chunks_mut::<RECORD_LEN>().0.iter_mut().zip(chunk) {
+                *output = event_record(event);
+            }
+            active.file.write_all(bytes)?;
+            active.records += count as u64;
+            events = remaining;
+        }
+        Ok(())
+    }
+
+    fn segment_for_append(&mut self) -> io::Result<&mut ActiveSegment> {
         if let Some(active) = &mut self.active
             && active.records >= self.limit.get()
         {
@@ -166,10 +212,7 @@ impl JournalWriter {
         if self.active.is_none() {
             self.active = Some(self.create_segment()?);
         }
-        let active = self.active.as_mut().expect("segment created above");
-        active.file.write_all(&event_record(event))?;
-        active.records += 1;
-        Ok(())
+        Ok(self.active.as_mut().expect("segment created above"))
     }
 
     fn create_segment(&mut self) -> io::Result<ActiveSegment> {
@@ -194,6 +237,16 @@ impl JournalWriter {
         self.next_id = next_id;
         Ok(ActiveSegment { file, records: 0 })
     }
+}
+
+fn check_order(last: Option<RecordingKey>, key: RecordingKey) -> io::Result<()> {
+    if last.is_some_and(|last| key <= last) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "journal recording key must increase",
+        ));
+    }
+    Ok(())
 }
 
 /// A read-only stream over a journal with no active writer.

@@ -53,6 +53,55 @@ fn read_all(directory: &Path) -> io::Result<Vec<Event>> {
 }
 
 #[test]
+fn batch_append_matches_single_writes_across_chunks_and_rotation() {
+    let batch_dir = tempdir().unwrap();
+    let single_dir = tempdir().unwrap();
+    let events: Vec<_> = (1..=351)
+        .map(|sequence| event(sequence / 3, sequence))
+        .collect();
+    let mut batch = writer(batch_dir.path(), 150);
+    let mut single = writer(single_dir.path(), 150);
+
+    batch.append_batch(&[]).unwrap();
+    assert!(!segment(batch_dir.path(), 0).exists());
+    batch.append(&events[0]).unwrap();
+    let invalid = [events[1], events[0]];
+    assert_eq!(
+        batch.append_batch(&invalid).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    batch.append_batch(&events[1..350]).unwrap();
+    batch.append(&events[350]).unwrap();
+    batch.sync().unwrap();
+    drop(batch);
+    for event in &events {
+        single.append(event).unwrap();
+    }
+    single.sync().unwrap();
+    drop(single);
+
+    assert_eq!(read_all(batch_dir.path()).unwrap(), events);
+    for id in 0..3 {
+        assert_eq!(
+            fs::read(segment(batch_dir.path(), id)).unwrap(),
+            fs::read(segment(single_dir.path(), id)).unwrap()
+        );
+    }
+    let mut reopened = writer(batch_dir.path(), 150);
+    assert_eq!(
+        reopened.append_batch(&events[350..]).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    reopened.append_batch(&[event(200, 352)]).unwrap();
+    reopened.sync().unwrap();
+    drop(reopened);
+    assert_eq!(
+        read_all(batch_dir.path()).unwrap().last(),
+        Some(&event(200, 352))
+    );
+}
+
+#[test]
 fn sparse_queries_match_the_sequential_reader_across_segments_and_time_ties() {
     let directory = tempdir().unwrap();
     let path = directory.path();

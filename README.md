@@ -8,6 +8,8 @@ The queue crate provides a [bounded single-producer, single-consumer ring](docs/
 
 The transport crate provides [batched UDP reception](docs/udp-transport.md) for canonical event frames on Linux, plus [deterministic feed simulation and source sequence tracking](docs/feed-simulation.md).
 
+The journal crate provides [segmented event storage and sequential reads](docs/journal.md) with explicit durable acknowledgments and recovery of partial writes.
+
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 
 ```bash

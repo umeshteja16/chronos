@@ -2,6 +2,7 @@
 members = [
     "crates/chronos-book",
     "crates/chronos-core",
+    "crates/chronos-journal",
     "crates/chronos-protocol",
     "crates/chronos-queue",
     "crates/chronos-transport",

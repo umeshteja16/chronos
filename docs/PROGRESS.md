@@ -57,3 +57,9 @@ Added a Linux UDP receiver using `recvmmsg`, reusable payload buffers and one ca
 Added a [seeded L2 feed simulator](feed-simulation.md) with configurable bursts, virtual timestamps and packet loss. Added bounded per-source sequence tracking for gaps, duplicates and late arrivals.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 43 tests passed in debug and release. The UDP loopback test delivered all 10 surviving events from 18 seeded attempts across three bursts. The sequence tracker detected six missing sequences across four gaps, and the golden simulation test accounted for the two trailing drops.
+
+## v0.5.0 persistent journal
+
+Added [segmented append-only storage](journal.md) with CRC-32 validation, synchronized rotation, explicit durable acknowledgment and a sequential reader. On reopen, the writer validates the recording and trims a partial slot in the final unsealed segment.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 50 tests passed in debug and release. The seven journal tests also passed 30 consecutive release runs after fixing a lock-release race exposed by the crash-test subprocess. The process-crash test killed a writer with an injected partial write, verified that recovery preserved the synced event, and appended the next event successfully.

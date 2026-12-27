@@ -33,6 +33,7 @@ pub enum BookError {
         received: SourceSequence,
     },
     MissingSequence,
+    InvalidSequenceRange,
     SequenceGap {
         expected: SourceSequence,
         received: SourceSequence,
@@ -64,6 +65,9 @@ impl fmt::Display for BookError {
                 received.0, last_applied.0
             ),
             Self::MissingSequence => formatter.write_str("level update has no source sequence"),
+            Self::InvalidSequenceRange => {
+                formatter.write_str("first sequence exceeds last sequence")
+            }
             Self::SequenceGap { expected, received } => write!(
                 formatter,
                 "expected source sequence {} but received {}",
@@ -158,6 +162,49 @@ impl ReferenceBook {
             .apply(event, |level| self.depth.apply_level(level))
     }
 
+    /// Invalidate the current image after a feed disconnect or protocol failure.
+    pub fn mark_stale(&mut self) {
+        if let BookStatus::Live { last_applied } = self.state.status {
+            self.state.status = BookStatus::Stale { last_applied };
+        }
+    }
+
+    /// Apply all absolute level replacements from one sequenced feed message.
+    ///
+    /// The range must cover the next expected ID. A wholly old range is ignored.
+    /// Changes are published atomically, with the last replacement winning per price.
+    pub fn apply_range(
+        &mut self,
+        exchange: ExchangeId,
+        instrument: InstrumentId,
+        first: SourceSequence,
+        last: SourceSequence,
+        levels: &[LevelUpdate],
+    ) -> Result<UpdateOutcome, BookError> {
+        self.state.check_instrument(exchange, instrument)?;
+        let BookStatus::Live { last_applied } = self.state.status else {
+            return Err(BookError::SnapshotRequired);
+        };
+        let result = if first > last {
+            Err(BookError::InvalidSequenceRange)
+        } else if last <= last_applied {
+            return Ok(UpdateOutcome::IgnoredOldSequence);
+        } else if first.0 > last_applied.0 + 1 {
+            Err(BookError::SequenceGap {
+                expected: SourceSequence(last_applied.0 + 1),
+                received: first,
+            })
+        } else {
+            self.depth.apply_range(levels)
+        };
+        if let Err(error) = result {
+            self.mark_stale();
+            return Err(error);
+        }
+        self.state.status = BookStatus::Live { last_applied: last };
+        Ok(UpdateOutcome::Applied)
+    }
+
     /// Return the last applied quantity at this price. Check status before using it as live data.
     pub fn quantity_at(&self, side: Side, price: Price) -> Option<Quantity> {
         self.depth.side(side).get(&price).copied()
@@ -215,6 +262,45 @@ impl MapDepth {
                 return Err(BookError::CapacityExceeded(level.side));
             }
             levels.insert(price, quantity);
+        }
+        Ok(())
+    }
+
+    fn apply_range(&mut self, levels: &[LevelUpdate]) -> Result<(), BookError> {
+        let mut bid_changes = BTreeMap::new();
+        let mut ask_changes = BTreeMap::new();
+        for level in levels {
+            let changes = match level.side {
+                Side::Buy => &mut bid_changes,
+                Side::Sell => &mut ask_changes,
+            };
+            changes.insert(level.price(), level.quantity());
+        }
+        for (side, changes) in [(Side::Buy, &bid_changes), (Side::Sell, &ask_changes)] {
+            let current = self.side(side);
+            let mut added = 0;
+            let mut removed = 0;
+            for (price, quantity) in changes {
+                match (current.contains_key(price), quantity.atoms() == 0) {
+                    (false, false) => added += 1,
+                    (true, true) => removed += 1,
+                    _ => {}
+                }
+            }
+            if added > self.max_levels_per_side.get() - (current.len() - removed) {
+                return Err(BookError::CapacityExceeded(side));
+            }
+        }
+        for (current, changes) in [(&mut self.bids, bid_changes), (&mut self.asks, ask_changes)] {
+            for (price, _) in changes.iter().filter(|(_, quantity)| quantity.atoms() == 0) {
+                current.remove(price);
+            }
+            for (price, quantity) in changes
+                .into_iter()
+                .filter(|(_, quantity)| quantity.atoms() != 0)
+            {
+                current.insert(price, quantity);
+            }
         }
         Ok(())
     }

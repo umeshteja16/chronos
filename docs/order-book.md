@@ -6,7 +6,7 @@ Install a full snapshot at an inclusive source sequence before applying updates.
 
 Apply normalized level updates with one consecutive source sequence per update. Trades for the instrument leave depth and its source sequence unchanged. Updates at or below the last applied sequence are ignored. A gap, a missing sequence, or an update that would exceed capacity makes the book stale. Reads still return the last applied depth, so consumers must check `status()` before publishing live quotes. A new snapshot is required to resume.
 
-The source adapter will need to normalize feeds that publish ranges, multiple price changes under one sequence, or sequence numbers shared across instruments. Both books apply individual updates and expose the received depth even when it temporarily crosses.
+Both books apply individual updates and expose the received depth even when it temporarily crosses. The reference book also accepts a range of exchange IDs and a batch of absolute level replacements via `apply_range`. A range that ends at or below the last applied ID is ignored. A newer range must cover the next expected ID. The last replacement at each price wins. Capacity is checked on both sides before publishing any change. A reversed range, a gap or a capacity failure makes the book stale and preserves the last applied depth.
 
 ## Cache-aware price ladder
 

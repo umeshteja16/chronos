@@ -245,3 +245,65 @@ fn maximum_sequence_does_not_wrap() {
         }
     );
 }
+
+#[test]
+fn ranged_updates_are_atomic_and_accept_overlap() {
+    let mut book = book(1);
+    let bid = level(Side::Buy, 99, 5);
+    let ask = level(Side::Sell, 102, 7);
+    book.install_snapshot(snapshot(10, &[bid, ask])).unwrap();
+    let updates = [
+        level(Side::Buy, 100, 6),
+        level(Side::Buy, 100, 8),
+        level(Side::Buy, 99, 0),
+    ];
+    assert_eq!(
+        book.apply_range(
+            EXCHANGE,
+            INSTRUMENT,
+            SourceSequence(9),
+            SourceSequence(12),
+            &updates
+        ),
+        Ok(UpdateOutcome::Applied)
+    );
+    assert_eq!(book.best_bid(), Some(quote(100, 8)));
+    assert_eq!(
+        book.apply_range(
+            EXCHANGE,
+            INSTRUMENT,
+            SourceSequence(12),
+            SourceSequence(12),
+            &[bid]
+        ),
+        Ok(UpdateOutcome::IgnoredOldSequence)
+    );
+    assert_eq!(
+        book.apply_range(
+            EXCHANGE,
+            INSTRUMENT,
+            SourceSequence(13),
+            SourceSequence(15),
+            &[level(Side::Buy, 100, 0), level(Side::Sell, 103, 2)]
+        ),
+        Err(BookError::CapacityExceeded(Side::Sell))
+    );
+    assert_eq!(book.best_bid(), Some(quote(100, 8)));
+    assert_eq!(book.best_ask(), Some(quote(102, 7)));
+    assert_eq!(
+        book.status(),
+        BookStatus::Stale {
+            last_applied: SourceSequence(12)
+        }
+    );
+    assert_eq!(
+        book.apply_range(
+            EXCHANGE,
+            INSTRUMENT,
+            SourceSequence(13),
+            SourceSequence(13),
+            &[]
+        ),
+        Err(BookError::SnapshotRequired)
+    );
+}

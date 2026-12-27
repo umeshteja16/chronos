@@ -10,4 +10,10 @@ Implemented typed instrument identifiers, timestamps, source and recording seque
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1, including all eight integration tests in debug and release profiles.
 
-The canonical binary protocol is the remaining requirement for `v0.1.0`.
+## v0.1.0 binary protocol
+
+Implemented allocation-free encoding and decoding for the versioned trade and level-update frames. The [wire format](binary-format.md) specifies byte order, field offsets and validation rules.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 15 integration tests passed in debug and release, including golden vectors for both frame kinds and rejection of malformed inputs.
+
+The next milestone is the reference L2 order book.

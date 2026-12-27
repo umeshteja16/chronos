@@ -28,4 +28,10 @@ Generated streams compare the reference book with a vector model after each snap
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 23 integration tests passed in debug and release. The two properties also passed 4,096 cases each with `PROPTEST_CASES=4096 PROPTEST_RNG_SEED=20261227 cargo test --locked -p chronos-book --test properties`.
 
-The cache-aware price ladder is next for `v0.2.0`.
+## v0.2.0 order book engine
+
+Added a contiguous price ladder with bounded depth, constant-time best quotes and reusable snapshot buffers. The [book contract](order-book.md) describes the layout and update costs. The ladder and the reference book matched across generated streams.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 25 integration tests passed in debug and release. The release properties also passed 4,096 cases each with seed `20261227`.
+
+The bounded SPSC ring buffer is next for `v0.3.0`.

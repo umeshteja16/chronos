@@ -1,6 +1,6 @@
 use std::{cmp::Reverse, num::NonZeroUsize};
 
-use chronos_book::{BookError, BookStatus, ReferenceBook, Snapshot, UpdateOutcome};
+use chronos_book::{BookError, BookStatus, PriceLadder, ReferenceBook, Snapshot, UpdateOutcome};
 use chronos_core::{
     Event, EventHeader, EventKind, ExchangeId, InstrumentId, LevelUpdate, Price, Quantity,
     RecordingSequence, Side, SourceSequence, Timestamp,
@@ -97,6 +97,22 @@ fn compare_depth(book: &ReferenceBook, expected: &[LevelUpdate]) -> TestCaseResu
     Ok(())
 }
 
+fn compare_ladder(ladder: &PriceLadder, book: &ReferenceBook) -> TestCaseResult {
+    prop_assert_eq!(ladder.status(), book.status());
+    prop_assert_eq!(ladder.best_bid(), book.best_bid());
+    prop_assert_eq!(ladder.best_ask(), book.best_ask());
+    for side in [Side::Buy, Side::Sell] {
+        prop_assert!(ladder.levels(side).eq(book.levels(side)));
+        for price in PRICES.map(Price::from_atoms) {
+            prop_assert_eq!(
+                ladder.quantity_at(side, price),
+                book.quantity_at(side, price)
+            );
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #[test]
     fn generated_updates_match_vector_model(
@@ -109,14 +125,19 @@ proptest! {
             1..6,
         ),
     ) {
-        let mut book = ReferenceBook::new(EXCHANGE, INSTRUMENT, NonZeroUsize::new(capacity).unwrap());
+        let limit = NonZeroUsize::new(capacity).unwrap();
+        let mut book = ReferenceBook::new(EXCHANGE, INSTRUMENT, limit);
+        let mut ladder = PriceLadder::new(EXCHANGE, INSTRUMENT, limit).unwrap();
         let mut sequence = 0;
         for (sizes, updates) in batches {
             sequence += 1;
             let mut expected = snapshot_levels(capacity, sizes);
-            prop_assert_eq!(book.install_snapshot(snapshot(sequence, &expected)), Ok(()));
+            let image = snapshot(sequence, &expected);
+            prop_assert_eq!(book.install_snapshot(image), Ok(()));
+            prop_assert_eq!(ladder.install_snapshot(image), Ok(()));
             prop_assert_eq!(book.status(), BookStatus::Live { last_applied: SourceSequence(sequence) });
             compare_depth(&book, &expected)?;
+            compare_ladder(&ladder, &book)?;
 
             let mut last_applied = sequence;
             let mut stale = false;
@@ -146,9 +167,12 @@ proptest! {
                 } else {
                     BookStatus::Live { last_applied: last_applied_sequence }
                 };
-                prop_assert_eq!(book.apply(&update(Some(sequence), change)), outcome);
+                let event = update(Some(sequence), change);
+                prop_assert_eq!(book.apply(&event), outcome);
+                prop_assert_eq!(ladder.apply(&event), outcome);
                 prop_assert_eq!(book.status(), status);
                 compare_depth(&book, &expected)?;
+                compare_ladder(&ladder, &book)?;
             }
         }
     }
@@ -201,4 +225,46 @@ proptest! {
         let recovered = if change.quantity().atoms() == 0 { &[][..] } else { std::slice::from_ref(&change) };
         compare_depth(&book, recovered)?;
     }
+}
+
+#[test]
+fn invalid_snapshots_leave_the_ladder_intact_and_the_buffer_reusable() {
+    let limit = NonZeroUsize::new(2).unwrap();
+    let mut ladder = PriceLadder::new(EXCHANGE, INSTRUMENT, limit).unwrap();
+    let mut book = ReferenceBook::new(EXCHANGE, INSTRUMENT, limit);
+    let bid = level(Side::Buy, 98, 3);
+    let ask = level(Side::Sell, 101, 4);
+    let original = [bid, ask];
+    let image = snapshot(10, &original);
+    assert_eq!(ladder.install_snapshot(image), Ok(()));
+    assert_eq!(book.install_snapshot(image), Ok(()));
+
+    let new_ask = level(Side::Sell, 99, 5);
+    let zero = level(Side::Buy, 100, 0);
+    for invalid in [
+        [new_ask, bid, bid],
+        [new_ask, bid, zero],
+        [new_ask, ask, level(Side::Sell, 100, 5)],
+    ] {
+        let image = snapshot(11, &invalid);
+        let result = book.install_snapshot(image);
+        assert!(result.is_err());
+        assert_eq!(ladder.install_snapshot(image), result);
+        compare_ladder(&ladder, &book).unwrap();
+    }
+
+    let gap = update(Some(12), new_ask);
+    assert_eq!(ladder.apply(&gap), book.apply(&gap));
+    compare_ladder(&ladder, &book).unwrap();
+    let replacement = [new_ask];
+    let image = snapshot(12, &replacement);
+    assert_eq!(ladder.install_snapshot(image), Ok(()));
+    assert_eq!(book.install_snapshot(image), Ok(()));
+    compare_ladder(&ladder, &book).unwrap();
+}
+
+#[test]
+fn ladder_rejects_unrepresentable_capacity() {
+    let limit = NonZeroUsize::new(usize::MAX).unwrap();
+    assert!(PriceLadder::new(EXCHANGE, INSTRUMENT, limit).is_err());
 }

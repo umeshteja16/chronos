@@ -7,12 +7,12 @@ The paced load offers 128 updates every 2 ms for 2,048 measured bursts. The satu
 Use Ubuntu WSL2 from the repository root.
 
 ```bash
-export CARGO_TARGET_DIR="$HOME/.cache/chronos-v2/target"
-mkdir -p "$HOME/.cache/chronos-v2"
+export CARGO_TARGET_DIR="$HOME/.cache/chronos/target"
+mkdir -p "$HOME/.cache/chronos"
 cargo build --release --locked -p chronos-journal --example pipeline_bench
 for trial in 1 2 3; do
-  "$CARGO_TARGET_DIR/release/examples/pipeline_bench" "$HOME/.cache/chronos-v2" paced 2048
-  "$CARGO_TARGET_DIR/release/examples/pipeline_bench" "$HOME/.cache/chronos-v2" saturated 16384
+  "$CARGO_TARGET_DIR/release/examples/pipeline_bench" "$HOME/.cache/chronos" paced 2048
+  "$CARGO_TARGET_DIR/release/examples/pipeline_bench" "$HOME/.cache/chronos" saturated 16384
 done
 ```
 

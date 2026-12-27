@@ -7,7 +7,7 @@ bash scripts/check.sh
 bash scripts/stress.sh
 ```
 
-The regular checks include a 131,072-event pipeline test and the journal fault tests. The stress script reruns the journal tests and runs the extended pipeline test in release mode. It defaults to Linux storage under `$HOME/.cache/chronos-v2`. Set `CHRONOS_STRESS_DIR` to use another local Linux filesystem. Allow roughly 321 MiB of free space for one test journal in addition to Cargo build storage. The two seeds run in sequence and use separate temporary journals.
+The regular checks include a 131,072-event pipeline test and the journal fault tests. The stress script reruns the journal tests and runs the extended pipeline test in release mode. It defaults to Linux storage under `$HOME/.cache/chronos`. Set `CHRONOS_STRESS_DIR` to use another local Linux filesystem. Allow roughly 321 MiB of free space for one test journal in addition to Cargo build storage. The two seeds run in sequence and use separate temporary journals.
 
 ## Backpressure and replay
 

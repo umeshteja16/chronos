@@ -1,4 +1,4 @@
-# Chronos V2 implementation plan
+# Chronos v1 implementation plan
 
 Chronos normalizes market data, maintains L2 state and records input for deterministic replay. Correctness, durability and determinism govern performance changes. Keep the core independent of transports, storage, and user interfaces. Use bounded memory and explicit backpressure between stages.
 

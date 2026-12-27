@@ -1,4 +1,4 @@
-# Chronos V2 progress
+# Chronos v1 progress
 
 The foundation includes a private Cargo workspace, pipeline configuration validation, smoke tests and the Linux verification script.
 
@@ -89,3 +89,9 @@ Added a [reproducible sustained pipeline benchmark](pipeline-bench.md) and recor
 The [reliability tests](reliability.md) verified queue saturation, ordered drain and indexed replay through two 4,194,304-event runs with zero lost events. Both final books matched the reference implementation. A Linux file-size limit forced a real short batch write before a process kill. Recovery preserved the acknowledged events and the complete unacknowledged event, then removed the partial tail. Corruption tests exercised every byte position in the two-segment fixture and every short-record length.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 61 regular tests passed in debug and release. `bash scripts/stress.sh` passed on local ext4 storage.
+
+## v1.0.0 release
+
+The seven Cargo crates use version `1.0.0`. The [case study](portfolio.md) describes the architecture, design trade-offs, benchmark evidence, and a reproducible acceptance run.
+
+`bash scripts/demo.sh` passed on Ubuntu WSL2 with Rust 1.100.1. The seeded demonstration captured and replayed all 131,072 events across 17 segments, matched both final books, and verified crash recovery, corruption handling, UDP reception, and exchange reconnects with fixtures.

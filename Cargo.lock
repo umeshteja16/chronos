@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "chronos-book"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-core",
  "proptest",
@@ -105,11 +105,11 @@ dependencies = [
 
 [[package]]
 name = "chronos-core"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "chronos-journal"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-book",
  "chronos-core",
@@ -123,14 +123,14 @@ dependencies = [
 
 [[package]]
 name = "chronos-protocol"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-core",
 ]
 
 [[package]]
 name = "chronos-queue"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-core",
  "loom",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "chronos-replay"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-book",
  "chronos-core",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "chronos-transport"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chronos-book",
  "chronos-core",

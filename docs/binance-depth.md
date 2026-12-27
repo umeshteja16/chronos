@@ -17,7 +17,7 @@ Offline tests use small excerpts of public BTCUSDT messages captured on 2026-12-
 Run the optional live probe from Ubuntu WSL2 with the pinned Rust toolchain.
 
 ```bash
-CARGO_TARGET_DIR="$HOME/.cache/chronos-v2/target" \
+CARGO_TARGET_DIR="$HOME/.cache/chronos/target" \
   cargo run --locked -p chronos-transport --example binance_depth
 ```
 

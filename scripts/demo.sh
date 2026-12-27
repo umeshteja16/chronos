@@ -2,8 +2,8 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/chronos-v2/target}"
-scratch_root="$HOME/.cache/chronos-v2"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/chronos/target}"
+scratch_root="$HOME/.cache/chronos"
 mkdir -p -- "$scratch_root"
 TMPDIR=$(mktemp -d -- "$scratch_root/demo.XXXXXXXX")
 export TMPDIR

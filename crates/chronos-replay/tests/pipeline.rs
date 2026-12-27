@@ -165,7 +165,10 @@ fn exercise_pipeline(seed: u64, bursts: u32) {
             item.elapsed_ns,
             u128::from(expected.header.receive_time.0 - feed_config.start_time.0) * 2 / 3
         );
-        assert_eq!(reference.apply(&expected).unwrap(), UpdateOutcome::Applied);
+        assert_eq!(
+            reference.apply(&item.event).unwrap(),
+            UpdateOutcome::Applied
+        );
     }
     assert!(replay.next().is_none());
     assert_eq!(
@@ -189,6 +192,13 @@ fn exercise_pipeline(seed: u64, bursts: u32) {
     let query = index
         .query(expected[0].header.recording_key()..=expected[3].header.recording_key())
         .unwrap();
+    let first = expected[0].header.recording_sequence.0;
+    let last = expected[3].header.recording_sequence.0;
     assert!(query.map(Result::unwrap).eq(expected));
     println!("seed={seed} events={received} segments={segments} full_batches={blocked} lost=0");
+    println!(
+        "replay_rate=3/2 final_source_sequence={received} bid_levels={} ask_levels={} indexed_recording_sequences={first}..={last}",
+        ladder.levels(Side::Buy).count(),
+        ladder.levels(Side::Sell).count(),
+    );
 }

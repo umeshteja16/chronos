@@ -3,13 +3,15 @@
 #![cfg(target_os = "linux")]
 
 mod format;
+mod index;
 
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, BufReader, Read, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     iter::FusedIterator,
     num::NonZeroU64,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use chronos_core::{Event, RecordingSequence, Timestamp};
@@ -19,9 +21,11 @@ use format::{
     validate_header,
 };
 
+pub use index::{IndexedJournal, JournalQuery};
+
 const LOCK_FILE: &str = ".chronos.lock";
 const PENDING_SEGMENT: &str = ".chronos.pending";
-type RecordingKey = (Timestamp, RecordingSequence);
+pub type RecordingKey = (Timestamp, RecordingSequence);
 
 struct JournalLock(File);
 
@@ -194,47 +198,84 @@ impl JournalWriter {
 
 /// A read-only stream over a journal with no active writer.
 pub struct JournalReader {
-    directory: PathBuf,
-    _lock: JournalLock,
-    segment_count: u64,
+    view: Arc<JournalView>,
     next_id: u64,
     current: Option<SegmentScan>,
     last_key: Option<RecordingKey>,
     failed: bool,
 }
 
-impl JournalReader {
-    /// Open an initialized journal. Each iteration validates the data it reads.
-    pub fn open(directory: impl AsRef<Path>) -> io::Result<Self> {
-        let directory = directory.as_ref();
+struct JournalView {
+    directory: PathBuf,
+    _lock: JournalLock,
+    segment_count: u64,
+}
+
+impl JournalView {
+    fn open(directory: &Path) -> io::Result<Arc<Self>> {
+        let directory = directory.canonicalize()?;
         let lock = File::open(directory.join(LOCK_FILE))?;
         lock.try_lock_shared().map_err(io::Error::from)?;
         let lock = JournalLock(lock);
-        Ok(Self {
-            directory: directory.to_owned(),
+        Ok(Arc::new(Self {
+            segment_count: segment_count(&directory)?,
+            directory,
             _lock: lock,
-            segment_count: segment_count(directory)?,
+        }))
+    }
+
+    fn segment(&self, id: u64) -> io::Result<SegmentScan> {
+        SegmentScan::open(&segment_path(&self.directory, id), id)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Position {
+    segment: u64,
+    record: u64,
+}
+
+impl JournalReader {
+    /// Open an initialized journal. Each iteration validates the data it reads.
+    pub fn open(directory: impl AsRef<Path>) -> io::Result<Self> {
+        Ok(Self::from_view(JournalView::open(directory.as_ref())?))
+    }
+
+    fn from_view(view: Arc<JournalView>) -> Self {
+        Self {
+            view,
             next_id: 0,
             current: None,
             last_key: None,
             failed: false,
-        })
+        }
     }
 
-    fn next_event(&mut self) -> io::Result<Option<Event>> {
+    fn start_at(&mut self, position: Position) -> io::Result<()> {
+        let mut segment = self.view.segment(position.segment)?;
+        segment.seek_record(position.record)?;
+        self.current = Some(segment);
+        self.next_id = position.segment + 1;
+        Ok(())
+    }
+
+    fn next_record(&mut self) -> io::Result<Option<(Position, Event)>> {
         loop {
             if let Some(segment) = &mut self.current {
+                let position = Position {
+                    segment: segment.id,
+                    record: segment.records,
+                };
                 if let Some(event) = segment.next_event(&mut self.last_key)? {
-                    return Ok(Some(event));
+                    return Ok(Some((position, event)));
                 }
-                segment.verify_end(self.next_id == self.segment_count, false)?;
+                segment.verify_end(self.next_id == self.view.segment_count, false)?;
                 self.current = None;
             }
-            if self.next_id == self.segment_count {
+            if self.next_id == self.view.segment_count {
                 return Ok(None);
             }
-            let path = segment_path(&self.directory, self.next_id);
-            self.current = Some(SegmentScan::open(&path, self.next_id)?);
+            self.current = Some(self.view.segment(self.next_id)?);
             self.next_id += 1;
         }
     }
@@ -247,9 +288,11 @@ impl Iterator for JournalReader {
         if self.failed {
             return None;
         }
-        let result = self.next_event();
+        let result = self.next_record();
         self.failed = result.is_err();
-        result.transpose()
+        result
+            .map(|record| record.map(|(_, event)| event))
+            .transpose()
     }
 }
 
@@ -283,6 +326,18 @@ impl SegmentScan {
             records: 0,
             sealed: false,
         })
+    }
+
+    fn seek_record(&mut self, record: u64) -> io::Result<()> {
+        let offset = record
+            .checked_mul(RECORD_LEN as u64)
+            .and_then(|offset| offset.checked_add(HEADER_LEN as u64))
+            .filter(|offset| *offset < self.end)
+            .ok_or_else(|| self.corruption("invalid journal index position"))?;
+        self.file.seek(SeekFrom::Start(offset))?;
+        self.offset = offset;
+        self.records = record;
+        Ok(())
     }
 
     fn next_event(&mut self, last_key: &mut Option<RecordingKey>) -> io::Result<Option<Event>> {

@@ -10,6 +10,12 @@ Rotation appends and synchronizes a seal before publishing the next segment. It 
 
 The reader yields decoded events in recording order and stops at the first validation or I/O error. Read to exhaustion to verify the whole journal. The writer validates existing segments on open. Both paths check contiguous segment IDs, header and record checksums, canonical frames, ordering, and segment seals. They use bounded memory independent of journal size. Opening the writer scans every record.
 
+## Indexed historical reads
+
+`IndexedJournal::open` verifies the journal in one pass and builds a sparse in-memory index. Its stride records how many events separate checkpoints. The first event always has a checkpoint. Set a maximum number of entries and choose a larger stride if the index would exceed that limit. The index is rebuilt on open and uses the existing segment format.
+
+`query` accepts standard Rust range bounds over `(Timestamp, RecordingSequence)` and streams matching events in recording order. The reader seeks to a checkpoint at or before the lower bound, then decodes forward until the upper bound. Use the recording sequence to include or exclude individual events that share a timestamp. The index and query iterators hold a shared journal lock, so every query uses the recording that was verified during index construction.
+
 ## Recovery
 
 After a process interruption, the writer keeps valid complete records, including records that reached the filesystem before acknowledgment. It truncates and synchronizes a short final record in the last unsealed segment. `recovered_tail_bytes` reports the number of bytes removed. Recovery rejects corruption in a complete record or published header, an unsealed historical segment, or bytes after a valid seal. A new segment creation replaces any stale temporary segment, and readers ignore that temporary name.

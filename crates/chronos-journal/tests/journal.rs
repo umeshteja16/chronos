@@ -3,7 +3,8 @@
 use std::{
     fs::{self, OpenOptions},
     io::{self, BufRead, BufReader, Write},
-    num::NonZeroU64,
+    num::{NonZeroU64, NonZeroUsize},
+    ops::Bound,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -12,7 +13,7 @@ use chronos_core::{
     Event, EventHeader, EventKind, ExchangeId, InstrumentId, LevelUpdate, Price, Quantity,
     RecordingSequence, Side, SourceSequence, Timestamp, Trade, TradeId,
 };
-use chronos_journal::{JournalReader, JournalWriter};
+use chronos_journal::{IndexedJournal, JournalReader, JournalWriter};
 use tempfile::tempdir;
 
 const HEADER_BYTES: usize = 24;
@@ -49,6 +50,103 @@ fn segment(directory: &Path, id: u64) -> PathBuf {
 
 fn read_all(directory: &Path) -> io::Result<Vec<Event>> {
     JournalReader::open(directory)?.collect()
+}
+
+#[test]
+fn sparse_queries_match_the_sequential_reader_across_segments_and_time_ties() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let mut journal = writer(path, 3);
+    let events = [
+        event(10, 1),
+        event(10, 2),
+        event(11, 3),
+        event(11, 4),
+        event(11, 5),
+        event(12, 6),
+        event(13, 7),
+        event(u64::MAX, u64::MAX),
+    ];
+    for event in &events {
+        journal.append(event).unwrap();
+    }
+    journal.sync().unwrap();
+    drop(journal);
+
+    // The second checkpoint is inside segment one and is also inside a time tie.
+    let index = IndexedJournal::open(
+        path,
+        NonZeroU64::new(4).unwrap(),
+        NonZeroUsize::new(2).unwrap(),
+    )
+    .unwrap();
+    let key = |i: usize| events[i].header.recording_key();
+    let bounds = std::iter::once(Bound::Unbounded)
+        .chain(events.iter().flat_map(|event| {
+            let key = event.header.recording_key();
+            [Bound::Included(key), Bound::Excluded(key)]
+        }))
+        .collect::<Vec<_>>();
+    let all = read_all(path).unwrap();
+    for &start in &bounds {
+        for &end in &bounds {
+            let range = (start, end);
+            use std::ops::RangeBounds;
+            let expected = all
+                .iter()
+                .copied()
+                .filter(|event| range.contains(&event.header.recording_key()));
+            let mut query = index.query(range).unwrap();
+            assert!(query.by_ref().map(Result::unwrap).eq(expected), "{range:?}");
+            assert!(query.next().is_none());
+        }
+    }
+    let query = index.query(key(4)..=key(7)).unwrap();
+    drop(index);
+    assert_eq!(
+        JournalWriter::open(path, NonZeroU64::MIN)
+            .err()
+            .unwrap()
+            .kind(),
+        io::ErrorKind::WouldBlock
+    );
+    assert_eq!(query.collect::<io::Result<Vec<_>>>().unwrap(), events[4..]);
+    drop(writer(path, 3));
+}
+
+#[test]
+fn index_open_validates_skipped_records_and_enforces_its_entry_budget() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    drop(writer(path, 4));
+    let empty = IndexedJournal::open(path, NonZeroU64::MIN, NonZeroUsize::MIN).unwrap();
+    assert!(empty.query(..).unwrap().next().is_none());
+    drop(empty);
+
+    let mut journal = writer(path, 4);
+    journal.append(&event(10, 1)).unwrap();
+    journal.append(&event(11, 2)).unwrap();
+    journal.sync().unwrap();
+    drop(journal);
+    assert_eq!(
+        IndexedJournal::open(path, NonZeroU64::MIN, NonZeroUsize::MIN)
+            .err()
+            .unwrap()
+            .kind(),
+        io::ErrorKind::InvalidInput
+    );
+
+    let path_to_segment = segment(path, 0);
+    let mut corrupted = fs::read(&path_to_segment).unwrap();
+    corrupted[HEADER_BYTES + RECORD_BYTES + 10] ^= 1;
+    fs::write(path_to_segment, corrupted).unwrap();
+    assert_eq!(
+        IndexedJournal::open(path, NonZeroU64::new(4).unwrap(), NonZeroUsize::MIN)
+            .err()
+            .unwrap()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]

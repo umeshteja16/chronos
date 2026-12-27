@@ -4,6 +4,8 @@ Chronos is a Rust workspace for a low-latency market data engine. The core libra
 
 The book crate provides a reference L2 order book and a cache-aware price ladder. Both support bounded depth, snapshot replacement and source sequence tracking. See the [order book contract](docs/order-book.md).
 
+The queue crate provides a [bounded single-producer, single-consumer ring](docs/queue.md) for passing events and reusable batches between threads.
+
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 
 ```bash

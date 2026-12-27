@@ -13,7 +13,7 @@ pub enum ConfigError {
 }
 
 impl PipelineConfig {
-    /// Validate the capacity of the planned ring buffer and its maximum drain batch.
+    /// Validate the ring buffer capacity and maximum drain batch.
     pub fn new(queue_capacity: usize, batch_size: usize) -> Result<Self, ConfigError> {
         let queue_capacity = NonZeroUsize::new(queue_capacity)
             .filter(|capacity| capacity.is_power_of_two())

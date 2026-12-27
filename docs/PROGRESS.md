@@ -34,4 +34,10 @@ Added a contiguous price ladder with bounded depth, constant-time best quotes an
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 25 integration tests passed in debug and release. The release properties also passed 4,096 cases each with seed `20261227`.
 
-The bounded SPSC ring buffer is next for `v0.3.0`.
+## Bounded SPSC ring buffer
+
+Added a preallocated FIFO ring with backpressure, shutdown and ownership transfer for reusable batches. The [queue contract](queue.md) describes the endpoint behavior and atomic handoffs.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 31 tests passed in debug and release, including queue capacity, counter wraparound, cross-thread transfer, shutdown, item cleanup and batch reuse.
+
+Loom memory-ordering verification is next for `v0.3.0`.

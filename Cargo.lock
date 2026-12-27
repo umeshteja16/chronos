@@ -78,6 +78,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chronos-replay"
+version = "0.1.0"
+dependencies = [
+ "chronos-book",
+ "chronos-core",
+ "chronos-journal",
+ "chronos-protocol",
+ "tempfile",
+]
+
+[[package]]
 name = "chronos-transport"
 version = "0.1.0"
 dependencies = [

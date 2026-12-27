@@ -5,6 +5,7 @@ members = [
     "crates/chronos-journal",
     "crates/chronos-protocol",
     "crates/chronos-queue",
+    "crates/chronos-replay",
     "crates/chronos-transport",
 ]
 resolver = "3"

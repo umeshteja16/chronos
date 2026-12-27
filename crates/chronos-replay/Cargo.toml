@@ -1,0 +1,18 @@
+[package]
+name = "chronos-replay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chronos-core = { path = "../chronos-core" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+chronos-book = { path = "../chronos-book" }
+chronos-journal = { path = "../chronos-journal" }
+chronos-protocol = { path = "../chronos-protocol" }
+tempfile = "3"
+
+[lints]
+workspace = true

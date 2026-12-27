@@ -63,3 +63,9 @@ Added a [seeded L2 feed simulator](feed-simulation.md) with configurable bursts,
 Added [segmented append-only storage](journal.md) with CRC-32 validation, synchronized rotation, explicit durable acknowledgment and a sequential reader. On reopen, the writer validates the recording and trims a partial slot in the final unsealed segment.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 50 tests passed in debug and release. The seven journal tests also passed 30 consecutive release runs after fixing a lock-release race exposed by the crash-test subprocess. The process-crash test killed a writer with an injected partial write, verified that recovery preserved the synced event, and appended the next event successfully.
+
+## v0.6.0 deterministic replay
+
+Added [sparse journal indexes](journal.md) with streaming recording-key queries and [virtual-time replay](replay.md) with exact rational playback rates. The index is rebuilt from verified segments. Book replay starts from a caller-supplied snapshot.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 55 tests passed in debug and release. Indexed queries matched sequential filtering across timestamps and segment boundaries. Replay at 1×, 1.5× and one-third speed produced identical canonical frames and the expected final depth and source sequence in both book implementations.

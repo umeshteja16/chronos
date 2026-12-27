@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "chronos-book"
+version = "0.1.0"
+dependencies = [
+ "chronos-core",
+]
+
+[[package]]
 name = "chronos-core"
 version = "0.1.0"
 

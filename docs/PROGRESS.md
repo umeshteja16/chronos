@@ -16,4 +16,10 @@ Implemented allocation-free encoding and decoding for the versioned trade and le
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 15 integration tests passed in debug and release, including golden vectors for both frame kinds and rejection of malformed inputs.
 
-The next milestone is the reference L2 order book.
+## Reference L2 order book
+
+Implemented bounded bid and ask depth, snapshot replacement, and source sequence tracking. The [book contract](order-book.md) describes stale state and the feed normalization assumptions.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 21 integration tests passed in debug and release, including six reference book scenarios.
+
+Differential and property tests are next, followed by the cache-aware price ladder for `v0.2.0`.

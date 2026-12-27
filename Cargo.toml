@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/chronos-core", "crates/chronos-protocol"]
+members = ["crates/chronos-book", "crates/chronos-core", "crates/chronos-protocol"]
 resolver = "3"
 
 [workspace.package]

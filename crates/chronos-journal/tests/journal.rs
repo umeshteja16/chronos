@@ -295,36 +295,88 @@ fn readers_share_a_lock_and_exclude_the_writer() {
 
 #[test]
 fn rejects_corrupt_headers_complete_records_and_seals_without_modifying_files() {
-    for (id, offset) in [
-        (0, 8),
-        (1, HEADER_BYTES + 10),
-        (0, HEADER_BYTES + RECORD_BYTES + 79),
-    ] {
-        let directory = tempdir().unwrap();
-        let path = directory.path();
-        let mut journal = writer(path, 1);
-        journal.append(&event(10, 1)).unwrap();
-        journal.append(&event(11, 2)).unwrap();
-        journal.sync().unwrap();
-        drop(journal);
-
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let mut journal = writer(path, 1);
+    journal.append_batch(&[event(10, 1), event(11, 2)]).unwrap();
+    journal.sync().unwrap();
+    drop(journal);
+    for id in 0..2 {
         let file = segment(path, id);
-        let mut corrupted = fs::read(&file).unwrap();
-        corrupted[offset] ^= 1;
-        fs::write(&file, &corrupted).unwrap();
+        let original = fs::read(&file).unwrap();
+        for offset in 0..original.len() {
+            let mut corrupted = original.clone();
+            corrupted[offset] ^= 1 << (offset % 8);
+            fs::write(&file, &corrupted).unwrap();
+            assert_invalid_journal(path);
+            assert_eq!(
+                fs::read(&file).unwrap(),
+                corrupted,
+                "segment {id}, byte {offset}"
+            );
+        }
+        fs::write(&file, original).unwrap();
+    }
+}
+
+#[test]
+fn recovers_every_short_final_slot_and_rejects_bytes_after_a_seal() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let events = [event(10, 1), event(11, 2)];
+    let mut journal = writer(path, 1);
+    journal.append_batch(&events).unwrap();
+    journal.sync().unwrap();
+    drop(journal);
+
+    let historical = segment(path, 0);
+    let sealed = fs::read(&historical).unwrap();
+    let active = segment(path, 1);
+    let final_record = fs::read(&active).unwrap();
+    for partial in 1..RECORD_BYTES {
+        let short_tail = &final_record[..HEADER_BYTES + partial];
+        fs::write(&active, short_tail).unwrap();
         assert_eq!(
             read_all(path).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
-        assert_eq!(
-            JournalWriter::open(path, NonZeroU64::MIN)
-                .err()
-                .unwrap()
-                .kind(),
-            io::ErrorKind::InvalidData
-        );
-        assert_eq!(fs::read(&file).unwrap(), corrupted);
+        let reopened = writer(path, 1);
+        assert_eq!(reopened.recovered_tail_bytes(), partial as u64);
+        drop(reopened);
+        assert_eq!(fs::read(&active).unwrap(), final_record[..HEADER_BYTES]);
+        assert_eq!(read_all(path).unwrap(), events[..1]);
+
+        let trailing_bytes = [
+            &sealed[..],
+            &final_record[HEADER_BYTES..HEADER_BYTES + partial],
+        ]
+        .concat();
+        fs::write(&historical, &trailing_bytes).unwrap();
+        assert_invalid_journal(path);
+        assert_eq!(fs::read(&historical).unwrap(), trailing_bytes);
+        fs::write(&historical, &sealed).unwrap();
     }
+}
+
+fn assert_invalid_journal(path: &Path) {
+    assert_eq!(
+        read_all(path).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        IndexedJournal::open(path, NonZeroU64::MIN, NonZeroUsize::new(2).unwrap())
+            .err()
+            .unwrap()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        JournalWriter::open(path, NonZeroU64::MIN)
+            .err()
+            .unwrap()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]
@@ -389,29 +441,32 @@ fn restarts_rotation_after_an_unpublished_successor() {
 }
 
 #[test]
-fn killed_writer_recovers_only_the_incomplete_final_record() {
+fn killed_batch_writer_recovers_the_complete_prefix_after_a_short_write() {
     const CHILD_DIRECTORY: &str = "CHRONOS_JOURNAL_TEST_CHILD_DIR";
     const READY: &str = "chronos-journal-partial-record-written";
     const PARTIAL_BYTES: usize = 17;
-    let first = event(10, 1);
-    let second = event(11, 2);
+    const LIMIT: u64 = 4;
+    let events = (1..=8)
+        .map(|sequence| event(sequence / 3, sequence))
+        .collect::<Vec<_>>();
     if let Some(directory) = std::env::var_os(CHILD_DIRECTORY) {
         let path = Path::new(&directory);
-        let mut journal = writer(path, 8);
-        journal.append(&first).unwrap();
+        let mut journal = writer(path, LIMIT);
+        journal.append_batch(&events[..5]).unwrap();
         journal.sync().unwrap();
 
-        // Inject a short write of the next record while the child holds the
-        // writer lock. The parent kills the child before this record can finish.
-        let mut record = [0; RECORD_BYTES];
-        record[0] = 1;
-        chronos_protocol::encode(&second, &mut record[4..76]).unwrap();
-        OpenOptions::new()
-            .append(true)
-            .open(segment(path, 0))
-            .unwrap()
-            .write_all(&record[..PARTIAL_BYTES])
-            .unwrap();
+        limit_child_file_size((HEADER_BYTES + 2 * RECORD_BYTES + PARTIAL_BYTES) as u64);
+        let error = journal.append_batch(&events[5..]).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::EFBIG));
+        assert_eq!(
+            journal.append(&events[6]).unwrap_err().kind(),
+            io::ErrorKind::Other
+        );
+        assert_eq!(
+            journal.append_batch(&events[6..]).unwrap_err().kind(),
+            io::ErrorKind::Other
+        );
+        assert_eq!(journal.sync().unwrap_err().kind(), io::ErrorKind::Other);
         println!("{READY}");
         io::stdout().flush().unwrap();
         loop {
@@ -424,7 +479,7 @@ fn killed_writer_recovers_only_the_incomplete_final_record() {
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "killed_writer_recovers_only_the_incomplete_final_record",
+            "killed_batch_writer_recovers_the_complete_prefix_after_a_short_write",
             "--nocapture",
         ])
         .env(CHILD_DIRECTORY, path)
@@ -447,14 +502,37 @@ fn killed_writer_recovers_only_the_incomplete_final_record() {
         read_all(path).unwrap_err().kind(),
         io::ErrorKind::InvalidData
     );
-    let mut journal = writer(path, 8);
+    let journal = writer(path, LIMIT);
     assert_eq!(journal.recovered_tail_bytes(), PARTIAL_BYTES as u64);
     assert_eq!(
-        fs::metadata(segment(path, 0)).unwrap().len(),
-        (HEADER_BYTES + RECORD_BYTES) as u64
+        fs::metadata(segment(path, 1)).unwrap().len(),
+        (HEADER_BYTES + 2 * RECORD_BYTES) as u64
     );
-    journal.append(&second).unwrap();
+    drop(journal);
+    assert_eq!(read_all(path).unwrap(), events[..6]);
+    let mut journal = writer(path, LIMIT);
+    assert_eq!(journal.recovered_tail_bytes(), 0);
+    journal.append_batch(&events[6..]).unwrap();
     journal.sync().unwrap();
     drop(journal);
-    assert_eq!(read_all(path).unwrap(), [first, second]);
+    assert_eq!(read_all(path).unwrap(), events);
+}
+
+#[allow(unsafe_code)]
+fn limit_child_file_size(bytes: u64) {
+    let limit = libc::rlimit {
+        rlim_cur: bytes as libc::rlim_t,
+        rlim_max: bytes as libc::rlim_t,
+    };
+    // The subprocess owns its signal disposition and limit. The pointer is
+    // valid for the syscall. Ignoring SIGXFSZ lets the writer observe EFBIG.
+    unsafe {
+        assert_ne!(libc::signal(libc::SIGXFSZ, libc::SIG_IGN), libc::SIG_ERR);
+        assert_eq!(
+            libc::setrlimit(libc::RLIMIT_FSIZE, &limit),
+            0,
+            "{}",
+            io::Error::last_os_error()
+        );
+    }
 }

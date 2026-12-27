@@ -1,6 +1,6 @@
 # Chronos V2
 
-Chronos is a Rust workspace for a low-latency market data engine. The initial workspace contains validated pipeline configuration and a repeatable verification command.
+Chronos is a Rust workspace for a low-latency market data engine. The core library provides exact fixed-point market data types, trade and L2 update validation, and pipeline configuration.
 
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 

@@ -14,6 +14,12 @@ Chronos normalizes market data, maintains L2 state and records input for determi
 
 Keep live capture and replay separate from order execution. Expose working features through Rust first and add CLI and downstream interfaces as their contracts stabilize.
 
+### Market data contract
+
+Prices and quantities are signed 64-bit integer atoms. Instrument metadata supplies independent scales of 0 through 18 decimal places. Compare amounts only within the same instrument and scale. The decimal parser accepts ASCII digits, an optional sign and an optional fractional part. It rejects values with excess precision, including extra trailing zeros, and out-of-range values. Formatting emits exactly the configured number of decimal places.
+
+Trades require positive prices and quantities. L2 updates replace the aggregate quantity for a side and price. Their prices must be positive and a zero quantity deletes the level. The typed event header keeps the exchange timestamp and optional source sequence separate from receive time and recording sequence. Within a recording, the engine orders events by receive time and uses recording sequence to break ties.
+
 ## Release milestones
 
 | Tag | Deliverable and acceptance |

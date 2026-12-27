@@ -83,3 +83,9 @@ The loopback test uses captured message excerpts to verify snapshot retries, dup
 Added a [reproducible sustained pipeline benchmark](pipeline-bench.md) and recorded a baseline before adding buffer reuse and batched journal writes. Median saturated append throughput increased from 1.24 million to 5.45 million events per second. Median per-run p99 fell from 22.9 ms to 4.9 ms, with zero measured steady-state allocations and zero lost events. The benchmark reports the final durability sync separately.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 59 tests passed in debug and release. A journal test verified byte-for-byte parity with single-record appends across write chunks, segment rotation, and reopen.
+
+## v0.9.0 reliability and stress testing
+
+The [reliability tests](reliability.md) verified queue saturation, ordered drain and indexed replay through two 4,194,304-event runs with zero lost events. Both final books matched the reference implementation. A Linux file-size limit forced a real short batch write before a process kill. Recovery preserved the acknowledged events and the complete unacknowledged event, then removed the partial tail. Corruption tests exercised every byte position in the two-segment fixture and every short-record length.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 61 regular tests passed in debug and release. `bash scripts/stress.sh` passed on local ext4 storage.

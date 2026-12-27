@@ -12,6 +12,8 @@ The journal crate provides [segmented event storage and indexed reads](docs/jour
 
 The [sustained pipeline benchmark](docs/pipeline-bench.md) measures the codec, bounded queue, order book and journal together on Linux.
 
+The [reliability tests](docs/reliability.md) cover queue saturation, segmented replay, process-crash recovery and corruption detection.
+
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 
 ```bash

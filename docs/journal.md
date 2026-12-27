@@ -20,7 +20,7 @@ The reader yields decoded events in recording order and stops at the first valid
 
 After a process interruption, the writer keeps valid complete records, including records that reached the filesystem before acknowledgment. It truncates and synchronizes a short final record in the last unsealed segment. `recovered_tail_bytes` reports the number of bytes removed. Recovery rejects corruption in a complete record or published header, an unsealed historical segment, or bytes after a valid seal. A new segment creation replaces any stale temporary segment, and readers ignore that temporary name.
 
-Record checksums detect accidental corruption. Whole-record loss at the end of an unsealed segment and deletion of a contiguous suffix of segment files require external metadata to detect. The process-crash test covers a killed writer with an injected short write on the local Linux filesystem.
+Record checksums detect accidental corruption. Whole-record loss at the end of an unsealed segment and deletion of a contiguous suffix of segment files require external metadata to detect. The [reliability tests](reliability.md) cover a short batch write followed by process termination, with a synchronized prefix spanning two segments.
 
 ## Version 1 layout
 

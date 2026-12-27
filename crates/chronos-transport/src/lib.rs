@@ -1,7 +1,13 @@
-//! Batched reception of canonical Chronos events over Linux UDP sockets.
+//! Market data feed simulation, sequence tracking and batched Linux UDP reception.
+
+mod sequence;
+mod simulation;
 
 #[cfg(target_os = "linux")]
 mod udp;
+
+pub use sequence::{SequenceStatus, SequenceTracker};
+pub use simulation::{FeedConfig, FeedConfigError, FeedSimulator};
 
 #[cfg(target_os = "linux")]
 pub use udp::{DatagramError, MAX_BATCH_SIZE, UdpReceiver};

@@ -52,4 +52,8 @@ Added a Linux UDP receiver using `recvmmsg`, reusable payload buffers and one ca
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 37 tests passed in debug and release, including three UDP loopback tests covering batch limits, frame order, buffer reuse and per-datagram errors.
 
-Deterministic feed simulation and sequence tracking are next for `v0.4.0`.
+## v0.4.0 networking and feed simulation
+
+Added a [seeded L2 feed simulator](feed-simulation.md) with configurable bursts, virtual timestamps and packet loss. Added bounded per-source sequence tracking for gaps, duplicates and late arrivals.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 43 tests passed in debug and release. The UDP loopback test delivered all 10 surviving events from 18 seeded attempts across three bursts. The sequence tracker detected six missing sequences across four gaps, and the golden simulation test accounted for the two trailing drops.

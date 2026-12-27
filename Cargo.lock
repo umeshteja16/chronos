@@ -111,9 +111,13 @@ version = "0.1.0"
 name = "chronos-journal"
 version = "0.1.0"
 dependencies = [
+ "chronos-book",
  "chronos-core",
  "chronos-protocol",
+ "chronos-queue",
+ "chronos-transport",
  "crc32fast",
+ "libc",
  "tempfile",
 ]
 

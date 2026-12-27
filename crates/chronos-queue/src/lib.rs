@@ -82,6 +82,14 @@ pub fn channel<T>(config: PipelineConfig) -> Result<(Producer<T>, Consumer<T>), 
 }
 
 impl<T> Producer<T> {
+    /// Sample the number of published values still in the queue.
+    /// The consumer may advance while this method samples the cursors.
+    pub fn queued_len(&self) -> usize {
+        let write = self.ring.write.position.load(Relaxed);
+        let read = self.ring.read.position.load(Acquire);
+        write.wrapping_sub(read)
+    }
+
     /// Send a value without waiting. Both error variants return ownership of the value.
     /// A send concurrent with consumer shutdown may succeed.
     #[allow(unsafe_code)]

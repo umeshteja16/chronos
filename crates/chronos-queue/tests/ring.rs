@@ -15,12 +15,15 @@ use chronos_queue::{PopError, PushError, channel};
 fn capacity_one_returns_the_item_and_accepts_a_retry() {
     let (mut producer, mut consumer) = channel(PipelineConfig::new(1, 1).unwrap()).unwrap();
     assert_eq!(consumer.try_pop(), Err(PopError::Empty));
+    assert_eq!(producer.queued_len(), 0);
 
     producer.try_push(String::from("first")).unwrap();
+    assert_eq!(producer.queued_len(), 1);
     let Err(PushError::Full(retry)) = producer.try_push(String::from("second")) else {
         panic!("expected a full queue");
     };
     assert_eq!(consumer.try_pop().unwrap(), "first");
+    assert_eq!(producer.queued_len(), 0);
     producer.try_push(retry).unwrap();
 
     drop(producer);

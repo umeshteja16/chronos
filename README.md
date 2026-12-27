@@ -10,6 +10,8 @@ The transport crate provides [batched UDP reception](docs/udp-transport.md) for 
 
 The journal crate provides [segmented event storage and indexed reads](docs/journal.md) with explicit durable acknowledgments and recovery of partial writes. The replay crate streams [events on a virtual clock](docs/replay.md) for repeatable playback.
 
+The [sustained pipeline benchmark](docs/pipeline-bench.md) measures the codec, bounded queue, order book and journal together on Linux.
+
 Use Ubuntu WSL2 from the repository root. Rustup selects the pinned toolchain.
 
 ```bash

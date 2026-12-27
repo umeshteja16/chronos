@@ -77,3 +77,9 @@ Added the [Binance Spot public depth adapter](binance-depth.md) with bounded sna
 The loopback test uses captured message excerpts to verify snapshot retries, duplicate suppression, gap detection, a fresh snapshot after reconnect, and WebSocket control frames. The live BTCUSDT sample accepted 300 depth messages in 29.114 seconds with one snapshot and zero reconnects.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 58 tests passed in both debug and release.
+
+## v0.8.0 performance optimization
+
+Added a [reproducible sustained pipeline benchmark](pipeline-bench.md) and recorded a baseline before adding buffer reuse and batched journal writes. Median saturated append throughput increased from 1.24 million to 5.45 million events per second. Median per-run p99 fell from 22.9 ms to 4.9 ms, with zero measured steady-state allocations and zero lost events. The benchmark reports the final durability sync separately.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 59 tests passed in debug and release. A journal test verified byte-for-byte parity with single-record appends across write chunks, segment rotation, and reopen.

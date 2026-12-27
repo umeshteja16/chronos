@@ -78,13 +78,22 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = PipelineConfig::new(QUEUE_BATCHES, EVENTS_PER_BURST)?;
     let (mut producer, consumer) = channel::<Batch>(config)?;
+    // One buffer for each forward slot and one held by each worker.
+    let pool_size = QUEUE_BATCHES + 2;
+    let pool_config = PipelineConfig::new(pool_size.next_power_of_two(), EVENTS_PER_BURST)?;
+    let (mut release, mut reuse) = channel(pool_config)?;
+    for _ in 0..pool_size {
+        release.try_push(Vec::with_capacity(EVENTS_PER_BURST))?;
+    }
     let ready = Barrier::new(2);
     let clock = OnceLock::new();
     let mut service = Latency::new();
     let mut residence = Latency::new();
+    let mut decoded = Vec::with_capacity(EVENTS_PER_BURST);
     let mut received = 0;
     let result = thread::scope(|scope| {
         let mut consumer = consumer;
+        let mut release = release;
         let sender = scope.spawn(|| {
             ready.wait();
             let start: Instant = *clock.wait();
@@ -98,10 +107,14 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     start + interval * burst
                 };
                 wait_until(scheduled);
-                let mut batch = Batch {
-                    scheduled,
-                    frames: Vec::with_capacity(EVENTS_PER_BURST),
+                let frames = loop {
+                    match reuse.try_pop() {
+                        Ok(frames) => break frames,
+                        Err(PopError::Empty) => thread::yield_now(),
+                        Err(PopError::Closed) => panic!("buffer return queue closed early"),
+                    }
                 };
+                let mut batch = Batch { scheduled, frames };
                 for event in feed.by_ref().take(EVENTS_PER_BURST) {
                     let mut frame = [0; LEVEL_FRAME_LEN];
                     encode(&event, &mut frame).unwrap();
@@ -137,15 +150,21 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         clock.set(start).unwrap();
         loop {
             match consumer.try_pop() {
-                Ok(batch) => {
+                Ok(mut batch) => {
                     let dequeued = Instant::now();
                     let count = batch.frames.len();
-                    for frame in batch.frames {
-                        let event = decode(&frame).unwrap();
+                    for frame in &batch.frames {
+                        let event = decode(frame).unwrap();
                         assert_eq!(book.apply(&event).unwrap(), UpdateOutcome::Applied);
-                        writer.append(&event).unwrap();
+                        decoded.push(event);
                     }
+                    writer.append_batch(&decoded).unwrap();
                     let done = Instant::now();
+                    decoded.clear();
+                    batch.frames.clear();
+                    if let Err(PushError::Full(_)) = release.try_push(batch.frames) {
+                        panic!("buffer return queue cannot exceed the pool size");
+                    }
                     residence.record(dequeued - batch.scheduled, count);
                     service.record(done - batch.scheduled, count);
                     received += count as u64;

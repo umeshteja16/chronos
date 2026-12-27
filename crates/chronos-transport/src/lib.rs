@@ -1,5 +1,7 @@
 //! Market data feed simulation, sequence tracking and batched Linux UDP reception.
 
+pub mod binance;
+
 mod sequence;
 mod simulation;
 

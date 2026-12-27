@@ -6,7 +6,7 @@ The book crate provides a reference L2 order book and a cache-aware price ladder
 
 The queue crate provides a [bounded single-producer, single-consumer ring](docs/queue.md) for passing events and reusable batches between threads.
 
-The transport crate provides [batched UDP reception](docs/udp-transport.md) for canonical event frames on Linux, plus [deterministic feed simulation and source sequence tracking](docs/feed-simulation.md).
+The transport crate provides [batched UDP reception](docs/udp-transport.md) for canonical event frames on Linux, [deterministic feed simulation and source sequence tracking](docs/feed-simulation.md), and a [Binance Spot public L2 adapter](docs/binance-depth.md).
 
 The journal crate provides [segmented event storage and indexed reads](docs/journal.md) with explicit durable acknowledgments and recovery of partial writes. The replay crate streams [events on a virtual clock](docs/replay.md) for repeatable playback.
 

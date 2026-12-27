@@ -69,3 +69,11 @@ Added [segmented append-only storage](journal.md) with CRC-32 validation, synchr
 Added [sparse journal indexes](journal.md) with streaming recording-key queries and [virtual-time replay](replay.md) with exact rational playback rates. The index is rebuilt from verified segments. Book replay starts from a caller-supplied snapshot.
 
 `bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 55 tests passed in debug and release. Indexed queries matched sequential filtering across timestamps and segment boundaries. Replay at 1×, 1.5× and one-third speed produced identical canonical frames and the expected final depth and source sequence in both book implementations.
+
+## v0.7.0 real exchange integration
+
+Added the [Binance Spot public depth adapter](binance-depth.md) with bounded snapshot synchronization, atomic application of sequenced depth batches and automatic reconnects. The adapter preserves exchange IDs and recording order across sessions.
+
+The loopback test uses captured message excerpts to verify snapshot retries, duplicate suppression, gap detection, a fresh snapshot after reconnect, and WebSocket control frames. The live BTCUSDT sample accepted 300 depth messages in 29.114 seconds with one snapshot and zero reconnects.
+
+`bash scripts/check.sh` passed on Ubuntu WSL2 with Rust 1.100.1. All 58 tests passed in both debug and release.

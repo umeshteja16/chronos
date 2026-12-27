@@ -6,7 +6,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+chronos-book = { path = "../chronos-book" }
 chronos-core = { path = "../chronos-core" }
+futures-util = { version = "0.3", features = ["sink"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt", "time"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "sync"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 chronos-protocol = { path = "../chronos-protocol" }

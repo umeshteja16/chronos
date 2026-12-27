@@ -144,6 +144,8 @@ dependencies = [
  "chronos-core",
  "chronos-journal",
  "chronos-protocol",
+ "chronos-queue",
+ "chronos-transport",
  "tempfile",
 ]
 

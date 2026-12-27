@@ -12,6 +12,8 @@ chronos-core = { path = "../chronos-core" }
 chronos-book = { path = "../chronos-book" }
 chronos-journal = { path = "../chronos-journal" }
 chronos-protocol = { path = "../chronos-protocol" }
+chronos-queue = { path = "../chronos-queue" }
+chronos-transport = { path = "../chronos-transport" }
 tempfile = "3"
 
 [lints]
